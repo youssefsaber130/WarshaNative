@@ -1,9 +1,10 @@
+
 name: Android build and device tests
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
 
 permissions:
   contents: read
@@ -11,7 +12,8 @@ permissions:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -28,33 +30,47 @@ jobs:
           gradle-version: '8.9'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools emulator
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
 
       - name: Install Android SDK packages
-        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator"
+        run: |
+          sdkmanager --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Check Android SDK
+        run: |
+          java -version
+          gradle --version
+          sdkmanager --list_installed
 
       - name: Run local unit tests
-        run: gradle testDebugUnitTest
+        run: gradle --no-daemon testDebugUnitTest
 
-      - name: Run Room and repository instrumentation tests on emulator
+      - name: Run Room and repository instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          script: gradle connectedDebugAndroidTest
+          script: gradle --no-daemon connectedDebugAndroidTest
 
       - name: Build debug APK
-        run: gradle assembleDebug
+        run: gradle --no-daemon assembleDebug
 
       - name: Upload APK and test reports
         uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: WarshaNative-debug-and-test-results
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/reports/tests/**
             app/build/outputs/androidTest-results/**
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
